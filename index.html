@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>3DFrenchGps</title>
     
-    <!-- Bibliothèques A-Frame et AR.js pour la Réalité Augmentée basée sur la géolocalisation -->
     <script src="https://aframe.io/releases/1.3.0/aframe.min.js"></script>
     <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar-nft.js"></script>
 
@@ -15,7 +14,7 @@
             overflow: hidden;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
-        /* Interface utilisateur au premier plan */
+        /* Interface utilisateur */
         #ui-container {
             position: absolute;
             bottom: 20px;
@@ -23,7 +22,7 @@
             transform: translateX(-50%);
             width: 90%;
             max-width: 400px;
-            background: rgba(25, 25, 25, 0.85);
+            background: rgba(25, 25, 25, 0.9);
             border-radius: 15px;
             padding: 15px;
             color: white;
@@ -34,6 +33,224 @@
         }
         h1 {
             margin: 0 0 10px 0;
+            font-size: 1.2rem;
+            text-align: center;
+            color: #00e5ff;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .info-box {
+            font-size: 0.9rem;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .label { color: #aaa; }
+        .valeur { font-weight: bold; }
+        
+        #statut {
+            text-align: center;
+            font-size: 0.8rem;
+            color: #ffb300;
+            margin-top: 10px;
+            font-style: italic;
+        }
+
+        /* Boutons de contrôle */
+        .btn-ctrl {
+            width: 100%;
+            padding: 10px;
+            margin-top: 8px;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+            font-size: 0.9rem;
+        }
+        #btn-gps {
+            background-color: #00e676;
+            color: #000;
+        }
+        #btn-vocal {
+            background-color: #0288d1;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-container">
+        <h1>3DFrenchGps</h1>
+        <div class="info-box">
+            <span class="label">Destination :</span>
+            <span class="valeur" id="dest-nom">Point GPS 3D</span>
+        </div>
+        <div class="info-box">
+            <span class="label">Distance restante :</span>
+            <span class="valeur" id="distance">En attente...</span>
+        </div>
+        
+        <button id="btn-gps" class="btn-ctrl">Démarrer / Forcer le GPS</button>
+        <button id="btn-vocal" class="btn-ctrl">Activer l'assistance vocale</button>
+
+        <div id="statut">Clique sur les boutons pour démarrer la navigation.</div>
+    </div>
+
+    <a-scene
+        vr-mode-ui="enabled: false"
+        embedded
+        arjs="sourceType: webcam; debugUIEnabled: false;">
+        
+        <a-camera gps-camera rotation-reader></a-camera>
+
+        <a-entity id="fleche-3d" gps-entity-place="latitude: 0; longitude: 0;">
+            <a-cone 
+                position="0 2 0" 
+                rotation="180 0 0" 
+                radius-bottom="0.8" 
+                radius-top="0" 
+                height="1.5" 
+                color="#ff1744"
+                animation="property: position; to: 0 2.5 0; direction: alternate; dur: 1000; repeat: indefinite">
+            </a-cone>
+            <a-cylinder position="0 0.2 0" radius="1" height="0.2" color="#00e5ff" opacity="0.7"></a-cylinder>
+        </a-entity>
+    </a-scene>
+
+    <script>
+        // --- CONFIGURATION DE LA DESTINATION ---
+        // Exemple : Stade Bollaert-Delelis. À modifier avec tes coordonnées !
+        const destination = {
+            nom: "Stade Bollaert-Delelis",
+            lat: 50.43285, 
+            lng: 2.81485
+        };
+
+        document.getElementById('dest-nom').innerText = destination.nom;
+        const element3D = document.getElementById('fleche-3d');
+        element3D.setAttribute('gps-entity-place', `latitude: ${destination.lat}; longitude: ${destination.lng};`);
+
+        // --- VARIABLES DE NAVIGATION ---
+        let gpsWatchID = null;
+        let assistanceVocaleActive = false;
+        let dernierMessageVocalMembres = 0; 
+        const intervalleVocal = 15000; // Parler toutes les 15 secondes max
+
+        // --- FONCTION ASSISTANCE VOCALE (FRANÇAIS) ---
+        function parler(texte) {
+            // Sur mobile, la voix ne peut se déclencher QUE si l'utilisateur a cliqué sur un bouton au moins une fois
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel(); // Stoppe la voix précédente s'il y en a une
+                const message = new SpeechSynthesisUtterance(texte);
+                message.lang = 'fr-FR';
+                message.rate = 1.0; // Vitesse normale
+                window.speechSynthesis.speak(message);
+            }
+        }
+
+        // Gestion du bouton Vocal
+        document.getElementById('btn-vocal').addEventListener('click', () => {
+            assistanceVocaleActive = !assistanceVocaleActive;
+            const btn = document.getElementById('btn-vocal');
+            
+            if(assistanceVocaleActive) {
+                btn.innerText = "Assistance vocale : ACTIVE";
+                btn.style.backgroundColor = "#e040fb";
+                parler("Assistance vocale activée pour trois dé french gé pé èsse.");
+            } else {
+                btn.innerText = "Activer l'assistance vocale";
+                btn.style.backgroundColor = "#0288d1";
+            }
+        });
+
+        // --- GESTION ET ACTIVATION DU GPS ---
+        function activerGPS() {
+            if (!navigator.geolocation) {
+                document.getElementById('statut').innerText = "Le GPS n'est pas supporté par ce téléphone.";
+                return;
+            }
+
+            document.getElementById('statut').innerText = "Demande d'accès GPS en cours...";
+
+            // Si un suivi existe déjà, on le coupe pour le relancer proprement
+            if (gpsWatchID !== null) {
+                navigator.geolocation.clearWatch(gpsWatchID);
+            }
+
+            // Lancement du suivi de position haute précision
+            gpsWatchID = navigator.geolocation.watchPosition(
+                (position) => {
+                    const userLat = position.coords.latitude;
+                    const userLng = position.coords.longitude;
+                    
+                    // Calcul de la distance
+                    const dist = calculerDistance(userLat, userLng, destination.lat, destination.lng);
+                    let texteDistance = "";
+
+                    if (dist > 1000) {
+                        texteDistance = (dist / 1000).toFixed(1) + " kilomètres";
+                        document.getElementById('distance').innerText = (dist / 1000).toFixed(2) + " km";
+                    } else {
+                        texteDistance = Math.round(dist) + " mètres";
+                        document.getElementById('distance').innerText = texteDistance;
+                    }
+                    
+                    document.getElementById('statut').innerText = "Signal GPS actif - Regardez l'écran pour voir la cible 3D";
+                    document.getElementById('statut').style.color = "#00e676";
+
+                    // Gestion des alertes vocales périodiques
+                    const maintenant = Date.now();
+                    if (assistanceVocaleActive && (maintenant - dernierMessageVocalMembres > intervalleVocal)) {
+                        if (dist < 20) {
+                            parler("Vous êtes arrivé à votre destination : " + destination.nom);
+                        } else {
+                            parler("Destination : " + destination.nom + ". Distance restante : " + texteDistance);
+                        }
+                        dernierMessageVocalMembres = maintenant;
+                    }
+                },
+                (erreur) => {
+                    console.error(erreur);
+                    document.getElementById('statut').innerText = "Erreur GPS : Autorise la localisation dans tes paramètres.";
+                    document.getElementById('statut').style.color = "#ff1744";
+                    if(assistanceVocaleActive) parler("Erreur. Veuillez activer le GPS de votre appareil.");
+                },
+                {
+                    enableHighAccuracy: true, // Force l'usage de la puce GPS réelle
+                    maximumAge: 0,
+                    timeout: 10000
+                }
+            );
+        }
+
+        // Lier la fonction GPS au bouton vert
+        document.getElementById('btn-gps').addEventListener('click', () => {
+            activerGPS();
+            document.getElementById('btn-gps').innerText = "GPS Actualisé ✓";
+            setTimeout(() => {
+                document.getElementById('btn-gps').innerText = "Démarrer / Forcer le GPS";
+            }, 2000);
+        });
+
+        // Formule de calcul de distance (Haversine)
+        function calculerDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371e3; 
+            const phi1 = lat1 * Math.PI / 180;
+            const phi2 = lat2 * Math.PI / 180;
+            const deltaPhi = (lat2 - lat1) * Math.PI / 180;
+            const deltaLambda = (lon2 - lon1) * Math.PI / 180;
+
+            const a = Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2) +
+                      Math.cos(phi1) * Math.cos(phi2) *
+                      Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+            return R * c;
+        }
+    </script>
+</body>
+</html>
             font-size: 1.2rem;
             text-align: center;
             color: #00e5ff;
